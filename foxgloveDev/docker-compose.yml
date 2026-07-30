@@ -1,0 +1,10 @@
+services:
+  foxglove-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile.foxglove
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    volumes:
+      - ./studio-layouts/default-layout.json:/foxglove/default-layout.json:ro

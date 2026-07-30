@@ -1,0 +1,16 @@
+---
+description: 方案A执行约束 - 训练机导出与部署机3D播放
+alwaysApply: true
+---
+
+# 方案 A 执行规则
+
+执行首页 3D 动作展示任务时：
+
+1. 先读 `AGENTS.md`，确认机器是 Windows 训练机还是 Ubuntu 部署机。
+2. 严格按 `docs/cursor/01-*` 或 `docs/cursor/02-*` 手册逐步执行，每步后运行手册中的验收命令。
+3. 固定目录名：`robot_export`（训练机输出）、`public/robot/`（部署机输入）。
+4. 固定文件名：`robot.urdf`、`trajectories/demo_wave.json`。
+5. JSON 的 `joint_names` 必须与 URDF 中可动关节名完全一致。
+6. 部署机优先使用已实现的 `src/components/RobotPlaceholder.vue`，不要新建并行 3D 组件。
+7. 禁止今天实现：Isaac Sim 实时推流、ROS2、Foxglove、后端 API。

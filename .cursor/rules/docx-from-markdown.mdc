@@ -1,0 +1,20 @@
+---
+description: 用户要求将 Markdown 导出为 Word（docx）时，自动运行 docs/scripts/build_report_docx.py
+globs:
+  - docs/**/*.md
+alwaysApply: false
+---
+
+# Markdown → Word 导出
+
+当用户提出 **生成 Word / 导出 docx / 更新汇报版 Word / 把某 md 转成 word** 等需求时：
+
+1. 阅读 `docs/文档工具说明.md` 第 5 节（Agent 规范）。
+2. **必须在项目根目录执行脚本**（用 Shell 工具），不要只告诉用户命令：
+   ```bash
+   python docs/scripts/build_report_docx.py [输入.md] [-o 输出.docx]
+   ```
+3. 默认输入：`docs/拓元半人形机器人_技术方案_汇报版.md`；用户指定其他 md 时用该文件。
+4. 完成后回报生成的 `.docx` 路径与 Mermaid 图数量。
+
+**任意** `docs/` 下标准 Markdown 均可导出，不限于汇报版。

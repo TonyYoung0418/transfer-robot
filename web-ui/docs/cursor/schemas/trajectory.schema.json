@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RobotTrajectory",
+  "description": "方案A关节轨迹格式，训练机导出、部署机播放",
+  "type": "object",
+  "required": ["name", "fps", "joint_names", "frames"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "动作名称，固定示例 demo_wave"
+    },
+    "fps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120,
+      "description": "播放帧率"
+    },
+    "joint_names": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" },
+      "description": "关节名，必须与 robot.urdf 中可动关节名完全一致"
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["t", "positions"],
+        "properties": {
+          "t": { "type": "number", "minimum": 0 },
+          "positions": {
+            "type": "array",
+            "items": { "type": "number" },
+            "description": "弧度，长度必须等于 joint_names 长度"
+          }
+        }
+      }
+    }
+  }
+}
