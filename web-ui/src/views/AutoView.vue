@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { EditPen, VideoPlay } from '@element-plus/icons-vue'
 import AutoExecutePanel from '@/components/auto/AutoExecutePanel.vue'
+import SchedulerDemoPanel from '@/components/auto/SchedulerDemoPanel.vue'
 import AutoEditPanel from '@/components/auto/AutoEditPanel.vue'
 import FoxgloveFullscreenDialog from '@/components/auto/FoxgloveFullscreenDialog.vue'
 import { useAutoStore } from '@/stores/auto'
@@ -29,7 +30,10 @@ const autoStore = useAutoStore()
       </button>
     </div>
 
-    <AutoExecutePanel v-if="autoStore.mainTab === 'execute'" class="auto-view__panel" />
+    <template v-if="autoStore.mainTab === 'execute'">
+      <SchedulerDemoPanel class="auto-view__panel" />
+      <AutoExecutePanel class="auto-view__panel" />
+    </template>
     <AutoEditPanel v-else class="auto-view__panel" />
 
     <FoxgloveFullscreenDialog />

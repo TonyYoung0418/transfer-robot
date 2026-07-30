@@ -57,6 +57,24 @@ export const useUserBomStore = defineStore('userBom', () => {
     Object.assign(item, patch)
   }
 
+  function setAllTubeLengths(productLength: number) {
+    bom.value.tube.forEach((item) => {
+      item.productLength = productLength
+    })
+  }
+
+  function setAllRackLengths(productLength: number) {
+    bom.value.rack.forEach((item) => {
+      item.productLength = productLength
+    })
+  }
+
+  function setAllSlitterLengths(rollerLength: number) {
+    bom.value.slitter.forEach((item) => {
+      item.rollerLength = rollerLength
+    })
+  }
+
   function updateSecurity(patch: Partial<SecurityBomParams>) {
     Object.assign(bom.value.security, patch)
   }
@@ -82,6 +100,9 @@ export const useUserBomStore = defineStore('userBom', () => {
     updateSlitter,
     updateTube,
     updateRack,
+    setAllTubeLengths,
+    setAllRackLengths,
+    setAllSlitterLengths,
     updateSecurity,
     saveBom,
     resetBom,

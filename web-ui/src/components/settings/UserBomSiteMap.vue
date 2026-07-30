@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useUserBomStore } from '@/stores/userBom'
 
 const userBomStore = useUserBomStore()
@@ -18,9 +20,29 @@ const tubeK1Right = ['K1-5', 'K1-6', 'K1-7', 'K1-8']
 const tubeK2Left = ['K2-5', 'K2-6', 'K2-7', 'K2-8']
 const tubeK2Right = ['K2-1', 'K2-2', 'K2-3', 'K2-4']
 const rackGroups = [1, 2, 3, 4]
+const batchTubeLength = ref<number>()
+const batchRackLength = ref<number>()
+const batchSlitterLength = ref<number>()
 
 function rackLabels(group: number) {
   return Array.from({ length: 6 }, (_, i) => `${group}-${i + 1}`)
+}
+
+function applyBatchLength(kind: 'tube' | 'rack' | 'slitter') {
+  const lengths = {
+    tube: batchTubeLength.value,
+    rack: batchRackLength.value,
+    slitter: batchSlitterLength.value,
+  }
+  const length = lengths[kind]
+  if (!length || length < 1) return
+
+  if (kind === 'tube') userBomStore.setAllTubeLengths(length)
+  else if (kind === 'rack') userBomStore.setAllRackLengths(length)
+  else userBomStore.setAllSlitterLengths(length)
+
+  const labels = { tube: '空滚架', rack: '成品架', slitter: '分切机' }
+  ElMessage.success(`已将全部${labels[kind]}长度设为 ${length} mm`)
 }
 </script>
 
@@ -30,6 +52,27 @@ function rackLabels(group: number) {
       <span><i class="dot dot--slitter" />分切机工位 · 左/右夹头(cm) · 滚筒长(mm)</span>
       <span><i class="dot dot--tube" />空滚架 · 左右两侧 · 产品长度(mm)</span>
       <span><i class="dot dot--rack" />成品架 · 产品长度(mm)</span>
+    </div>
+
+    <div class="batch-lengths" aria-label="批量设置长度">
+      <div class="batch-length batch-length--tube">
+        <span>空滚架长度</span>
+        <el-input-number v-model="batchTubeLength" :min="1" :step="1" :precision="0" controls-position="right" size="small" />
+        <small>mm</small>
+        <el-button size="small" @click="applyBatchLength('tube')">全部设置</el-button>
+      </div>
+      <div class="batch-length batch-length--rack">
+        <span>成品架长度</span>
+        <el-input-number v-model="batchRackLength" :min="1" :step="1" :precision="0" controls-position="right" size="small" />
+        <small>mm</small>
+        <el-button size="small" @click="applyBatchLength('rack')">全部设置</el-button>
+      </div>
+      <div class="batch-length batch-length--slitter">
+        <span>分切机滚筒长度</span>
+        <el-input-number v-model="batchSlitterLength" :min="1" :step="1" :precision="0" controls-position="right" size="small" />
+        <small>mm</small>
+        <el-button size="small" @click="applyBatchLength('slitter')">全部设置</el-button>
+      </div>
     </div>
 
     <div class="site-map__slitters">
@@ -179,6 +222,41 @@ function rackLabels(group: number) {
   gap: 12px 20px;
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+.batch-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #dcdfe6;
+  background: #fff;
+}
+
+.batch-length {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-left: 3px solid #909399;
+  background: #f7f8fa;
+}
+
+.batch-length--tube { border-left-color: #13c2c2; }
+.batch-length--rack { border-left-color: #e6a23c; }
+.batch-length--slitter { border-left-color: #409eff; }
+
+.batch-length span {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.batch-length :deep(.el-input-number) { width: 120px; }
+
+.batch-length small {
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 
 .dot {
@@ -438,6 +516,14 @@ function rackLabels(group: number) {
 }
 
 @media (max-width: 768px) {
+  .batch-length {
+    width: 100%;
+  }
+
+  .batch-length :deep(.el-input-number) {
+    flex: 1;
+  }
+
   .slitter-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

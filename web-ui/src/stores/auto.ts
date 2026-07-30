@@ -72,6 +72,14 @@ export const useAutoStore = defineStore('auto', () => {
     currentStepOrder.value = 0
   }
 
+  function removeUserTask(taskId: string) {
+    tasks.value = tasks.value.filter((task) => task.id !== taskId)
+    if (selectedTaskId.value === taskId) {
+      selectedTaskId.value = tasks.value[0]?.id ?? ''
+      resetRunState()
+    }
+  }
+
   return {
     tasks,
     selectedTaskId,
@@ -93,5 +101,6 @@ export const useAutoStore = defineStore('auto', () => {
     openSimulation,
     closeSimulation,
     addUserTask,
+    removeUserTask,
   }
 })
