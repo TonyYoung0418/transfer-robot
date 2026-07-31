@@ -14,6 +14,15 @@ export const useAutoStore = defineStore('auto', () => {
   const simulationVisible = ref(false)
 
   const selectedTask = computed(() => tasks.value.find((t) => t.id === selectedTaskId.value))
+  const currentStep = computed(() =>
+    selectedTask.value?.steps.find((step) => step.order === currentStepOrder.value),
+  )
+  const progressPercent = computed(() => {
+    const total = selectedTask.value?.steps.length ?? 0
+    if (!total) return 0
+    if (runState.value === 'completed') return 100
+    return Math.round((Math.max(0, currentStepOrder.value - 1) / total) * 100)
+  })
 
   const canExecute = computed(() => runState.value === 'idle' && !!selectedTask.value)
   const canPauseResume = computed(() => runState.value === 'running' || runState.value === 'paused')
@@ -72,6 +81,16 @@ export const useAutoStore = defineStore('auto', () => {
     currentStepOrder.value = 0
   }
 
+  function completeCurrentStep() {
+    const total = selectedTask.value?.steps.length ?? 0
+    if (!total || runState.value !== 'running') return
+    if (currentStepOrder.value < total) {
+      currentStepOrder.value += 1
+      return
+    }
+    runState.value = 'completed'
+  }
+
   function removeUserTask(taskId: string) {
     tasks.value = tasks.value.filter((task) => task.id !== taskId)
     if (selectedTaskId.value === taskId) {
@@ -84,6 +103,8 @@ export const useAutoStore = defineStore('auto', () => {
     tasks,
     selectedTaskId,
     selectedTask,
+    currentStep,
+    progressPercent,
     runState,
     currentStepOrder,
     mainTab,
@@ -97,6 +118,7 @@ export const useAutoStore = defineStore('auto', () => {
     executeTask,
     togglePauseResume,
     cancelTask,
+    completeCurrentStep,
     resetRunState,
     openSimulation,
     closeSimulation,

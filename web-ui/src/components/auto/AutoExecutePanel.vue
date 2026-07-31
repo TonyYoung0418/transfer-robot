@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { VideoPlay, VideoPause, CircleClose, RefreshRight, FullScreen } from '@element-plus/icons-vue'
+import { VideoPlay, VideoPause, CircleClose, RefreshRight, FullScreen, CircleCheck } from '@element-plus/icons-vue'
 import { TASK_RUN_STATE_LABELS } from '@/constants/auto'
 import FoxgloveViewport from '@/components/auto/FoxgloveViewport.vue'
 import { useAutoStore } from '@/stores/auto'
@@ -65,6 +65,17 @@ function flowRowClassName({ row }: { row: { order: number } }) {
 
       <div v-if="autoStore.selectedTask" class="process-flow">
         <div class="process-flow__title">工艺流程</div>
+        <div class="execution-progress">
+          <div class="execution-progress__meta">
+            <span>动作进度</span>
+            <strong>{{ autoStore.runState === 'completed' ? autoStore.selectedTask.steps.length : Math.max(0, autoStore.currentStepOrder - 1) }} / {{ autoStore.selectedTask.steps.length }}</strong>
+          </div>
+          <el-progress :percentage="autoStore.progressPercent" :show-text="false" :stroke-width="7" />
+          <p v-if="autoStore.currentStep && autoStore.runState === 'running'" class="execution-progress__current">
+            当前动作：{{ autoStore.currentStep.action }} · {{ autoStore.currentStep.target }}
+          </p>
+          <p v-else class="execution-progress__current">{{ autoStore.runState === 'completed' ? '全部动作已完成' : '任务尚未开始' }}</p>
+        </div>
         <el-table
           :data="autoStore.selectedTask.steps"
           border
@@ -99,6 +110,15 @@ function flowRowClassName({ row }: { row: { order: number } }) {
           {{ autoStore.pauseResumeLabel }}
         </el-button>
         <el-button
+          type="success"
+          plain
+          :icon="CircleCheck"
+          :disabled="autoStore.runState !== 'running'"
+          @click="autoStore.completeCurrentStep"
+        >
+          完成当前动作
+        </el-button>
+        <el-button
           type="danger"
           plain
           :icon="CircleClose"
@@ -115,6 +135,7 @@ function flowRowClassName({ row }: { row: { order: number } }) {
           重置
         </el-button>
       </div>
+      <p class="execution-note">当前执行按钮用于前端动作反馈演示，现场接入后由机器人返回每一步的完成信号。</p>
     </div>
 
     <div class="execute-panel__right page-card">
@@ -208,6 +229,43 @@ function flowRowClassName({ row }: { row: { order: number } }) {
   font-size: 14px;
   font-weight: 500;
   color: var(--text-primary);
+}
+
+.execution-progress {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid #ebeef5;
+  background: #fafcff;
+}
+
+.execution-progress__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.execution-progress__meta strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.execution-progress__current {
+  margin: 7px 0 0;
+  overflow: hidden;
+  color: var(--text-regular);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.execution-note {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .process-flow-table {

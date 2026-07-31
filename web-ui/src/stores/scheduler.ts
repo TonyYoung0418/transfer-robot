@@ -4,7 +4,18 @@ import { mapStations } from '@/mock/workflowMap'
 import { useAutoStore } from '@/stores/auto'
 import { useUserBomStore } from '@/stores/userBom'
 import type { AutoTask, ProcessFlowStep } from '@/types/auto'
-import type { RouteStop, SchedulerOperation, SchedulerPlan, SchedulerSlot } from '@/types/scheduling'
+import type {
+  RouteStop,
+  SchedulerLineId,
+  SchedulerLineStatus,
+  SchedulerOperation,
+  SchedulerPlan,
+  SchedulerQueueItem,
+  SchedulerQueueState,
+  SchedulerSignal,
+  SchedulerSignalKind,
+  SchedulerSlot,
+} from '@/types/scheduling'
 
 const LINE_STATIONS = {
   '12': ['12A1', '12N', '12A3', '12A4', '12B1', '12B2', '12B3', '12B4'],
@@ -14,7 +25,7 @@ const LINE_STATIONS = {
 const initialRackOccupancy = new Set(['1-1', '1-2', '2-3', '3-5'])
 const tubeLabels = mapStations.filter((station) => station.type === 'tube').map((station) => station.label)
 
-type LineId = keyof typeof LINE_STATIONS
+type LineId = SchedulerLineId
 
 function lineOfStation(label: string): LineId {
   return label.startsWith('11') ? '11' : '12'
@@ -72,6 +83,8 @@ export const useSchedulerStore = defineStore('scheduler', () => {
   const loadedSlitters = ref<string[]>([])
   const loadLineQueue = ref<LineId[]>([])
   const unloadLineQueue = ref<LineId[]>([])
+  const signalHistory = ref<SchedulerSignal[]>([])
+  const taskQueue = ref<SchedulerQueueItem[]>([])
   const completedTrips = ref(0)
   const paused = ref(false)
 
@@ -99,6 +112,52 @@ export const useSchedulerStore = defineStore('scheduler', () => {
   )
   const matchingRackCount = computed(() =>
     userBomStore.bom.rack.filter((slot) => (slot.productLength ?? 0) === demoSpec.value).length,
+  )
+
+  const systemStatus = computed<'idle' | 'waiting' | 'executing' | 'paused' | 'blocked'>(() => {
+    if (paused.value) return 'paused'
+    if (autoStore.runState === 'running') return 'executing'
+    if (plan.value?.state === 'blocked') return 'blocked'
+    if (pendingRollCount.value > 0) return 'waiting'
+    return 'idle'
+  })
+
+  const systemStatusLabel = computed(() => ({
+    idle: '空闲',
+    waiting: '等待信号',
+    executing: '执行中',
+    paused: '已暂停',
+    blocked: '已阻塞',
+  }[systemStatus.value]))
+
+  const lineStatuses = computed<SchedulerLineStatus[]>(() =>
+    (['11', '12'] as LineId[]).map((line) => {
+      const waitingLoad = loadTargets.value.filter((label) => lineOfStation(label) === line).length
+      const readyUnload = readySources.value.filter((label) => lineOfStation(label) === line).length
+      const processing = loadedSlitters.value.filter((label) => lineOfStation(label) === line).length
+      const isActive = activeLoadLine.value === line || activeUnloadLine.value === line
+
+      if (plan.value?.state === 'blocked' && isActive) {
+        return { line, label: `${line} 线`, state: 'blocked', detail: plan.value.reason, pending: Math.max(waitingLoad, readyUnload) }
+      }
+      if (readyUnload > 0) {
+        return { line, label: `${line} 线`, state: 'ready-unload', detail: `${readyUnload} 个工位待卸料`, pending: readyUnload }
+      }
+      if (processing > 0) {
+        return { line, label: `${line} 线`, state: 'processing', detail: `${processing} 个工位分切中`, pending: processing }
+      }
+      if (waitingLoad > 0) {
+        return { line, label: `${line} 线`, state: 'waiting-load', detail: `${waitingLoad} 个工位待上料`, pending: waitingLoad }
+      }
+      return { line, label: `${line} 线`, state: 'idle', detail: '无待处理信号', pending: 0 }
+    }),
+  )
+
+  const availableTubeCount = computed(() =>
+    tubeSlots.value.filter((slot) => slot.occupied && slot.spec === demoSpec.value).length,
+  )
+  const availableRackCount = computed(() =>
+    rackSlots.value.filter((slot) => !slot.occupied && slot.spec === demoSpec.value).length,
   )
 
   const rackSlots = computed<SchedulerSlot[]>(() =>
@@ -144,6 +203,65 @@ export const useSchedulerStore = defineStore('scheduler', () => {
     eventLog.value = [`${time}  ${message}`, ...eventLog.value].slice(0, 6)
   }
 
+  function recordSignal(kind: SchedulerSignalKind, source: string, summary: string, detail?: string) {
+    const timestamp = new Date().toISOString()
+    const signal: SchedulerSignal = {
+      id: `signal-${Date.now()}-${signalHistory.value.length}`,
+      kind,
+      source,
+      summary,
+      detail,
+      timestamp,
+      handled: false,
+    }
+    signalHistory.value = [signal, ...signalHistory.value].slice(0, 24)
+  }
+
+  function upsertTask(item: SchedulerQueueItem) {
+    const index = taskQueue.value.findIndex((task) => task.id === item.id)
+    if (index < 0) {
+      taskQueue.value = [item, ...taskQueue.value].slice(0, 30)
+      return
+    }
+    const next = [...taskQueue.value]
+    next[index] = item
+    taskQueue.value = next
+  }
+
+  function updateTaskState(id: string, state: SchedulerQueueState, reason?: string) {
+    const current = taskQueue.value.find((task) => task.id === id)
+    if (!current) return
+    upsertTask({
+      ...current,
+      state,
+      reason: reason ?? current.reason,
+      updatedAt: new Date().toISOString(),
+    })
+  }
+
+  function makeQueueItem(
+    result: SchedulerPlan,
+    state: SchedulerQueueState,
+    reason: string,
+  ): SchedulerQueueItem {
+    const line = result.operation === 'load'
+      ? activeLoadLine.value
+      : activeUnloadLine.value
+    const timestamp = new Date().toISOString()
+    return {
+      id: result.id,
+      title: result.title,
+      operation: result.operation,
+      line,
+      spec: result.spec,
+      rollCount: result.sourceLabels.length,
+      state,
+      reason,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }
+  }
+
   function compileTask(result: SchedulerPlan): AutoTask {
     const steps: ProcessFlowStep[] = []
     result.route.forEach((stop) => {
@@ -181,6 +299,7 @@ export const useSchedulerStore = defineStore('scheduler', () => {
       return
     }
     readySources.value = [...new Set([...readySources.value, ...sources])]
+    recordSignal('line-ready', `${line}线 IO`, `${line} 线分切完成信号`, `${sources.length} 个匹配规格工位待卸料`)
     const lineStations = new Set<string>(sources)
     loadTargets.value = loadTargets.value.filter((label) => !lineStations.has(label))
     loadedSlitters.value = [...new Set([...loadedSlitters.value, ...sources])]
@@ -196,12 +315,12 @@ export const useSchedulerStore = defineStore('scheduler', () => {
       addLog(`12A1 长度不匹配 ${demoSpec.value} mm，未生成卸料信号`)
       return
     }
-    readySources.value = ['12A1']
+    readySources.value = [...new Set([...readySources.value, '12A1'])]
+    recordSignal('line-ready', '12A1 传感器', '单工位分切完成信号', '12A1 待卸料')
     loadTargets.value = loadTargets.value.filter((label) => label !== '12A1')
     loadedSlitters.value = [...new Set([...loadedSlitters.value, '12A1'])]
-    unloadLineQueue.value = ['12']
+    if (!unloadLineQueue.value.includes('12')) unloadLineQueue.value = [...unloadLineQueue.value, '12']
     plan.value = null
-    completedTrips.value = 0
     addLog('单工位完成信号已触发：12A1')
   }
 
@@ -213,6 +332,7 @@ export const useSchedulerStore = defineStore('scheduler', () => {
         !loadedSlitters.value.includes(label),
     )
     loadTargets.value = [...new Set([...loadTargets.value, ...targets])]
+    recordSignal('load-request', `${line}线 IO`, `${line} 线上料请求`, `${targets.length} 个工位等待空筒`)
     if (targets.length > 0 && !loadLineQueue.value.includes(line)) {
       loadLineQueue.value = [...loadLineQueue.value, line]
     }
@@ -227,10 +347,10 @@ export const useSchedulerStore = defineStore('scheduler', () => {
     }
     if (!readySources.value.includes('12A1') && !loadedSlitters.value.includes('12A1')) {
       loadTargets.value = [...new Set([...loadTargets.value, '12A1'])]
-      loadLineQueue.value = ['12']
+      if (!loadLineQueue.value.includes('12')) loadLineQueue.value = [...loadLineQueue.value, '12']
     }
+    recordSignal('load-request', '12A1 传感器', '单工位上料请求', '12A1 等待空筒')
     plan.value = null
-    completedTrips.value = 0
     addLog('单工位上料请求已触发：12A1')
   }
 
@@ -244,6 +364,7 @@ export const useSchedulerStore = defineStore('scheduler', () => {
       ...matchingLabels.filter((label) => label !== availableLabel),
     ])
     plan.value = null
+    recordSignal('camera-rack', '全局相机', '成品架空位识别结果', availableLabel ? `仅 ${availableLabel} 可用` : '没有可用匹配成品位')
     addLog(
       availableLabel
         ? `相机空位模拟：${demoSpec.value} mm 仅 ${availableLabel} 可用`
@@ -258,7 +379,7 @@ export const useSchedulerStore = defineStore('scheduler', () => {
   }
 
   function makeBlockedPlan(title: string, reason: string, sources: string[]) {
-    plan.value = {
+    const blockedPlan: SchedulerPlan = {
       id: `schedule-${Date.now()}`,
       state: 'blocked',
       title,
@@ -270,6 +391,8 @@ export const useSchedulerStore = defineStore('scheduler', () => {
       route: [],
       distance: 0,
     }
+    plan.value = blockedPlan
+    upsertTask(makeQueueItem(blockedPlan, 'blocked', reason))
     addLog(`调度阻塞：${reason}`)
   }
 
@@ -356,6 +479,7 @@ export const useSchedulerStore = defineStore('scheduler', () => {
       distance: Math.round(routeDistance(bestRoute) * 10) / 10,
     }
     plan.value = result
+    upsertTask(makeQueueItem(result, 'planned', result.reason))
     autoStore.addUserTask(compileTask(result))
     addLog(`已生成${batchSize === 2 ? '双卷' : '单卷'}${isLoad ? '上料' : '卸料'}任务：${bestRoute.join(' → ')}`)
   }
@@ -363,6 +487,7 @@ export const useSchedulerStore = defineStore('scheduler', () => {
   function completePlan() {
     if (paused.value || !plan.value || plan.value.state !== 'ready') return
     const finishedPlan = plan.value
+    updateTaskState(finishedPlan.id, 'completed', '任务已完成')
     if (finishedPlan.operation === 'load') {
       tubeOccupancy.value = new Set(
         [...tubeOccupancy.value].filter((label) => !finishedPlan.sourceLabels.includes(label)),
@@ -412,6 +537,7 @@ export const useSchedulerStore = defineStore('scheduler', () => {
 
   function cancelCurrentPlan() {
     if (!plan.value) return
+    updateTaskState(plan.value.id, 'cancelled', '任务已取消')
     autoStore.removeUserTask(plan.value.id)
     plan.value = null
     addLog('当前规划已取消，来源位与目标位已释放')
@@ -423,6 +549,8 @@ export const useSchedulerStore = defineStore('scheduler', () => {
     loadedSlitters.value = []
     loadLineQueue.value = []
     unloadLineQueue.value = []
+    signalHistory.value = []
+    taskQueue.value = []
     tubeOccupancy.value = new Set(tubeLabels)
     rackOccupancy.value = new Set(initialRackOccupancy)
     plan.value = null
@@ -451,6 +579,13 @@ export const useSchedulerStore = defineStore('scheduler', () => {
     pendingTripCount,
     completedTrips,
     paused,
+    systemStatus,
+    systemStatusLabel,
+    lineStatuses,
+    signalHistory,
+    taskQueue,
+    availableTubeCount,
+    availableRackCount,
     matchingTubeCount,
     matchingSlitterCount,
     matchingRackCount,
